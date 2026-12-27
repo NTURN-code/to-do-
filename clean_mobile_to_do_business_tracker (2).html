@@ -1,0 +1,1207 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="theme-color" content="#ffffff">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="default">
+    <meta name="apple-mobile-web-app-title" content="Tasks">
+    <title>Tasks & Tracker</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <!-- FontAwesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', '-apple-system', 'BlinkMacSystemFont', 'sans-serif']
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        * {
+            box-sizing: border-box;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f8fafc;
+            color: #0f172a;
+            overflow-x: hidden;
+        }
+
+        /* Custom Circular Checkbox with Emerald Green Tick */
+        .task-checkbox {
+            appearance: none;
+            -webkit-appearance: none;
+            width: 24px;
+            height: 24px;
+            border: 1.75px solid #cbd5e1;
+            border-radius: 50%;
+            display: grid;
+            place-content: center;
+            cursor: pointer;
+            transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+            background-color: #ffffff;
+            flex-shrink: 0;
+        }
+
+        .task-checkbox:hover {
+            border-color: #10b981;
+        }
+
+        .task-checkbox::before {
+            content: "";
+            width: 12px;
+            height: 12px;
+            transform: scale(0);
+            transition: 140ms transform ease-in-out;
+            background-color: #ffffff;
+            transform-origin: center;
+            clip-path: polygon(14% 44%, 0 65%, 50% 100%, 100% 16%, 80% 0%, 43% 62%);
+        }
+
+        .task-checkbox:checked {
+            background-color: #10b981;
+            border-color: #10b981;
+        }
+
+        .task-checkbox:checked::before {
+            transform: scale(1);
+        }
+
+        /* Clean Strikethrough Animation */
+        .task-text {
+            position: relative;
+            display: inline;
+            transition: color 0.25s ease;
+        }
+
+        .task-completed .task-text {
+            color: #94a3b8;
+            text-decoration: line-through;
+            text-decoration-color: #94a3b8;
+            text-decoration-thickness: 1.5px;
+        }
+
+        /* Kanban Column Scrollbar */
+        .kanban-col::-webkit-scrollbar {
+            width: 4px;
+        }
+        .kanban-col::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        .kanban-col::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 4px;
+        }
+
+        /* Auto-expanding Notion-style textarea */
+        .notion-textarea {
+            resize: none;
+            field-sizing: content;
+            min-height: 220px;
+        }
+
+        /* Smooth Bar Height Transition */
+        .chart-bar-fill {
+            transition: height 0.5s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
+        /* Mobile Bottom Safe Padding */
+        .pb-safe {
+            padding-bottom: max(1rem, env(safe-area-inset-bottom));
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col bg-[#f8fafc] text-slate-900 antialiased">
+
+    <!-- =========================================================================
+         MINIMAL TOP UTILITY BAR
+         ========================================================================= -->
+    <header class="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-slate-200/80">
+        <div class="max-w-2xl mx-auto px-4 h-14 flex items-center justify-between">
+            <!-- Current View Title & Date -->
+            <div class="flex items-baseline gap-2.5">
+                <h1 id="headerTitle" class="text-lg font-semibold tracking-tight text-slate-900">Tasks</h1>
+                <span id="headerDate" class="text-xs font-medium text-slate-400"></span>
+            </div>
+
+            <!-- Minimal Install & Backup Controls -->
+            <div class="flex items-center gap-1.5">
+                <button 
+                    id="installAppBtn"
+                    onclick="triggerPwaInstall()" 
+                    class="hidden px-3 py-1.5 rounded-full bg-slate-900 text-white text-xs font-medium hover:bg-slate-800 active:scale-95 transition items-center gap-1.5 mr-1" 
+                    title="Install on Phone">
+                    <i class="fa-solid fa-mobile-screen text-[11px]"></i>
+                    <span>Install</span>
+                </button>
+                <input type="file" id="importFileInput" accept=".json" class="hidden" onchange="importData(event)">
+                <button 
+                    onclick="document.getElementById('importFileInput').click()" 
+                    class="w-10 h-10 rounded-full text-slate-500 hover:text-slate-900 hover:bg-slate-100 active:bg-slate-200 flex items-center justify-center transition" 
+                    title="Import JSON Backup"
+                    aria-label="Import JSON Backup">
+                    <i class="fa-solid fa-arrow-up-from-bracket text-sm"></i>
+                </button>
+                <button 
+                    onclick="exportData()" 
+                    class="w-10 h-10 rounded-full text-slate-500 hover:text-slate-900 hover:bg-slate-100 active:bg-slate-200 flex items-center justify-center transition" 
+                    title="Export JSON Backup"
+                    aria-label="Export JSON Backup">
+                    <i class="fa-solid fa-arrow-down-to-bracket text-sm"></i>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- =========================================================================
+         MAIN MOBILE-FIRST WORKSPACE
+         ========================================================================= -->
+    <main class="flex-1 w-full max-w-2xl mx-auto px-4 pt-5 pb-28">
+        
+        <!-- =====================================================================
+             TAB 1: TASKS (To-Do)
+             ===================================================================== -->
+        <section id="tab-content-tasks" class="block">
+            
+            <!-- Clean Quick-Add Input -->
+            <div class="relative mb-6">
+                <input 
+                    type="text" 
+                    id="newTaskInput" 
+                    placeholder="Add a task..." 
+                    onkeypress="handleNewTaskKeyPress(event)"
+                    class="block w-full pl-4 pr-14 py-3.5 bg-white border border-slate-200 rounded-2xl text-[15px] text-slate-900 placeholder-slate-400 focus:outline-none focus:border-slate-900 transition shadow-2xs"
+                >
+                <button 
+                    onclick="addNewTaskFromButton()" 
+                    class="absolute right-2 top-1/2 -translate-y-1/2 w-9 h-9 rounded-xl bg-slate-900 text-white hover:bg-slate-800 active:scale-95 flex items-center justify-center transition"
+                    title="Add Task"
+                    aria-label="Add Task">
+                    <i class="fa-solid fa-plus text-xs"></i>
+                </button>
+            </div>
+
+            <!-- Active Tasks List -->
+            <div class="mb-7">
+                <div class="flex items-center justify-between mb-2.5 px-1">
+                    <h2 class="text-xs font-semibold text-slate-400 uppercase tracking-wider">Active</h2>
+                    <span id="activeCount" class="text-xs font-medium text-slate-400">0</span>
+                </div>
+                <div id="activeTasksList" class="space-y-2.5"></div>
+            </div>
+
+            <!-- Completed Tasks Collapsible Section -->
+            <div>
+                <div class="flex items-center justify-between mb-2.5 px-1">
+                    <button onclick="toggleCompletedSection()" class="flex items-center gap-2 text-xs font-semibold text-slate-400 uppercase tracking-wider hover:text-slate-700 transition">
+                        <i id="completedChevron" class="fa-solid fa-chevron-down text-[10px] transition-transform"></i>
+                        <span>Completed (<span id="completedCount">0</span>)</span>
+                    </button>
+                    <button id="clearCompletedBtn" onclick="clearCompletedTasks(event)" class="hidden text-xs font-medium text-slate-400 hover:text-rose-600 transition">
+                        Clear all
+                    </button>
+                </div>
+                <div id="completedTasksList" class="space-y-2.5"></div>
+            </div>
+
+        </section>
+
+        <!-- =====================================================================
+             TAB 2: BUSINESS TRACK (KANBAN)
+             ===================================================================== -->
+        <section id="tab-content-kanban" class="hidden">
+            
+            <div class="flex items-center justify-between mb-4 px-1">
+                <h2 class="text-xl font-bold text-slate-900">Business Track</h2>
+                <button onclick="openKanbanAddModal()" class="px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-semibold hover:bg-slate-800 active:scale-95 transition shadow-2xs">
+                    + Add Project
+                </button>
+            </div>
+
+            <!-- Kanban Board (3 Columns) -->
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-5">
+                
+                <!-- Col 1: To Do -->
+                <div class="bg-slate-100/90 rounded-2xl p-4 flex flex-col border border-slate-200/80 min-h-[220px] md:h-[calc(100vh-210px)]">
+                    <div class="flex items-center justify-between mb-3.5 px-1">
+                        <h3 class="font-bold text-sm text-slate-700 flex items-center gap-2">
+                            <span class="w-2.5 h-2.5 rounded-full bg-slate-400"></span> To Do
+                        </h3>
+                        <span id="kb-count-todo" class="px-2 py-0.5 rounded-md bg-slate-200 text-xs font-semibold text-slate-600">0</span>
+                    </div>
+                    <div id="kanban-col-todo" class="kanban-col flex-1 overflow-y-auto space-y-3 pb-2"></div>
+                </div>
+
+                <!-- Col 2: In Progress -->
+                <div class="bg-slate-100/90 rounded-2xl p-4 flex flex-col border border-slate-300/80 min-h-[220px] md:h-[calc(100vh-210px)]">
+                    <div class="flex items-center justify-between mb-3.5 px-1">
+                        <h3 class="font-bold text-sm text-slate-900 flex items-center gap-2">
+                            <span class="w-2.5 h-2.5 rounded-full bg-slate-900 animate-pulse"></span> In Progress
+                        </h3>
+                        <span id="kb-count-progress" class="px-2 py-0.5 rounded-md bg-white border border-slate-200 text-xs font-semibold text-slate-800">0</span>
+                    </div>
+                    <div id="kanban-col-progress" class="kanban-col flex-1 overflow-y-auto space-y-3 pb-2"></div>
+                </div>
+
+                <!-- Col 3: Completed -->
+                <div class="bg-emerald-50/60 rounded-2xl p-4 flex flex-col border border-emerald-200/70 min-h-[220px] md:h-[calc(100vh-210px)]">
+                    <div class="flex items-center justify-between mb-3.5 px-1">
+                        <h3 class="font-bold text-sm text-emerald-900 flex items-center gap-2">
+                            <span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span> Completed
+                        </h3>
+                        <span id="kb-count-done" class="px-2 py-0.5 rounded-md bg-emerald-100 text-xs font-semibold text-emerald-800">0</span>
+                    </div>
+                    <div id="kanban-col-done" class="kanban-col flex-1 overflow-y-auto space-y-3 pb-2"></div>
+                </div>
+
+            </div>
+
+        </section>
+
+        <!-- =====================================================================
+             TAB 3: REAL DATA ANALYTICS
+             ===================================================================== -->
+        <section id="tab-content-analytics" class="hidden space-y-4">
+            
+            <!-- Real Summary Metrics Row -->
+            <div class="grid grid-cols-3 gap-2.5">
+                <div class="bg-white p-3.5 rounded-2xl border border-slate-200/80">
+                    <div class="text-[11px] font-medium text-slate-400 mb-1">Total Items</div>
+                    <div id="metric-total" class="text-xl font-bold text-slate-900">0</div>
+                </div>
+                <div class="bg-white p-3.5 rounded-2xl border border-slate-200/80">
+                    <div class="text-[11px] font-medium text-slate-400 mb-1">Completed</div>
+                    <div id="metric-done" class="text-xl font-bold text-emerald-600">0</div>
+                </div>
+                <div class="bg-white p-3.5 rounded-2xl border border-slate-200/80">
+                    <div class="text-[11px] font-medium text-slate-400 mb-1">Completion</div>
+                    <div id="metric-rate" class="text-xl font-bold text-slate-900">0%</div>
+                </div>
+            </div>
+
+            <!-- Chart 1: Real Last 7 Days Output -->
+            <div class="bg-white p-5 rounded-2xl border border-slate-200/80">
+                <div class="flex items-center justify-between mb-1">
+                    <h3 class="text-sm font-semibold text-slate-900">Last 7 Days Output</h3>
+                    <span id="weeklyTotalBadge" class="text-xs font-medium text-slate-400">0 completed</span>
+                </div>
+                <p class="text-xs text-slate-400 mb-5">Actual tasks & projects completed per day</p>
+                
+                <div id="weeklyChartContainer" class="h-40 flex items-end justify-between gap-2 pt-4 px-1"></div>
+            </div>
+
+            <!-- Chart 2: Real Monthly Weekly Velocity -->
+            <div class="bg-white p-5 rounded-2xl border border-slate-200/80">
+                <div class="flex items-start justify-between mb-1">
+                    <div>
+                        <h3 class="text-sm font-semibold text-slate-900">Monthly Velocity</h3>
+                        <p class="text-xs text-slate-400">Real completions by week (this month vs last)</p>
+                    </div>
+                    <div class="flex items-center gap-3 text-[11px] font-medium text-slate-500">
+                        <span class="flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-slate-900"></span>This mo</span>
+                        <span class="flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-slate-300"></span>Last mo</span>
+                    </div>
+                </div>
+
+                <div class="relative w-full h-36 mt-4 border-b border-slate-100">
+                    <div class="absolute inset-0 flex flex-col justify-between pointer-events-none">
+                        <div class="w-full border-t border-slate-100"></div>
+                        <div class="w-full border-t border-slate-100"></div>
+                        <div class="w-full border-t border-slate-100"></div>
+                        <div></div>
+                    </div>
+                    <svg id="monthlyChartSvg" class="w-full h-full overflow-visible" preserveAspectRatio="none"></svg>
+                </div>
+                <div id="monthlyChartLabels" class="flex justify-between text-[11px] text-slate-400 mt-2 font-medium">
+                    <span>W1 (0)</span><span>W2 (0)</span><span>W3 (0)</span><span>W4 (0)</span>
+                </div>
+            </div>
+
+            <!-- Chart 3: Real Current Year Breakdown -->
+            <div class="bg-white p-5 rounded-2xl border border-slate-200/80 flex items-center justify-between gap-5">
+                <div class="flex-1">
+                    <h3 class="text-sm font-semibold text-slate-900 mb-1">Overall Status</h3>
+                    <p id="yearlySubtitle" class="text-xs text-slate-400 mb-4">Real breakdown for 2026</p>
+                    
+                    <div class="space-y-2.5 text-xs">
+                        <div class="flex items-center justify-between">
+                            <span class="flex items-center gap-2 text-slate-600">
+                                <span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>Completed
+                            </span>
+                            <span id="stat-done" class="font-semibold text-slate-900">0</span>
+                        </div>
+                        <div class="flex items-center justify-between">
+                            <span class="flex items-center gap-2 text-slate-600">
+                                <span class="w-2.5 h-2.5 rounded-full bg-slate-700"></span>In Progress
+                            </span>
+                            <span id="stat-prog" class="font-semibold text-slate-900">0</span>
+                        </div>
+                        <div class="flex items-center justify-between">
+                            <span class="flex items-center gap-2 text-slate-600">
+                                <span class="w-2.5 h-2.5 rounded-full bg-slate-200"></span>To Do
+                            </span>
+                            <span id="stat-todo" class="font-semibold text-slate-900">0</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Minimal SVG Donut -->
+                <div class="relative w-32 h-32 shrink-0">
+                    <svg viewBox="0 0 36 36" class="w-full h-full transform -rotate-90">
+                        <circle cx="18" cy="18" r="15.915" fill="none" stroke="#e2e8f0" stroke-width="3.2" />
+                        <circle id="donut-prog" cx="18" cy="18" r="15.915" fill="none" stroke="#334155" stroke-width="3.2" stroke-dasharray="0 100" />
+                        <circle id="donut-done" cx="18" cy="18" r="15.915" fill="none" stroke="#10b981" stroke-width="3.2" stroke-dasharray="0 100" />
+                    </svg>
+                    <div class="absolute inset-0 flex flex-col items-center justify-center text-center">
+                        <span id="donut-percent" class="text-xl font-bold text-slate-900">0%</span>
+                        <span class="text-[10px] text-slate-400 font-medium uppercase">Done</span>
+                    </div>
+                </div>
+            </div>
+
+        </section>
+
+    </main>
+
+    <!-- =========================================================================
+         MOBILE BOTTOM TAB NAVIGATION
+         ========================================================================= -->
+    <nav class="fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur-md border-t border-slate-200/80 pb-safe">
+        <div class="max-w-2xl mx-auto grid grid-cols-3 h-16">
+            <button onclick="switchTab('tasks')" id="tab-btn-tasks" class="tab-btn flex flex-col items-center justify-center gap-1 text-slate-900 transition">
+                <i class="fa-solid fa-circle-check text-base"></i>
+                <span class="text-[11px] font-semibold">Tasks</span>
+            </button>
+            <button onclick="switchTab('kanban')" id="tab-btn-kanban" class="tab-btn flex flex-col items-center justify-center gap-1 text-slate-400 hover:text-slate-700 transition">
+                <i class="fa-solid fa-layer-group text-base"></i>
+                <span class="text-[11px] font-medium">Projects</span>
+            </button>
+            <button onclick="switchTab('analytics')" id="tab-btn-analytics" class="tab-btn flex flex-col items-center justify-center gap-1 text-slate-400 hover:text-slate-700 transition">
+                <i class="fa-solid fa-chart-simple text-base"></i>
+                <span class="text-[11px] font-medium">Analytics</span>
+            </button>
+        </div>
+    </nav>
+
+    <!-- =========================================================================
+         NOTION-STYLE TASK DETAIL SHEET / MODAL
+         ========================================================================= -->
+    <div id="notionModal" class="hidden fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs items-end sm:items-center justify-center p-0 sm:p-4" onclick="handleNotionBackdropClick(event)">
+        <div class="bg-white rounded-t-3xl sm:rounded-2xl shadow-xl w-full max-w-xl max-h-[90vh] flex flex-col border border-slate-200 overflow-hidden" onclick="event.stopPropagation()">
+            
+            <!-- Mobile Sheet Handle -->
+            <div class="w-10 h-1 bg-slate-200 rounded-full mx-auto mt-2.5 sm:hidden"></div>
+
+            <!-- Modal Header -->
+            <div class="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between shrink-0">
+                <label class="cursor-pointer flex items-center gap-2.5 min-h-[36px]">
+                    <input type="checkbox" id="notionTaskCheck" class="task-checkbox" onchange="toggleTaskFromModal()">
+                    <span id="notionCheckLabel" class="text-xs font-medium text-slate-600">Mark completed</span>
+                </label>
+                <div class="flex items-center gap-2">
+                    <button onclick="saveAndCloseNotion()" class="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white font-medium rounded-xl transition text-xs">
+                        Done
+                    </button>
+                </div>
+            </div>
+
+            <!-- Modal Body -->
+            <div class="p-5 sm:p-7 flex-1 overflow-y-auto">
+                <input 
+                    type="text" 
+                    id="notionTitle" 
+                    class="w-full text-xl sm:text-2xl font-bold text-slate-900 placeholder:text-slate-300 border-none outline-none bg-transparent mb-3"
+                    placeholder="Task title"
+                >
+                
+                <div class="flex items-center gap-3 mb-5 text-xs text-slate-400">
+                    <span><i class="fa-regular fa-calendar mr-1.5"></i><span id="notionDate">Today</span></span>
+                    <span id="notionCompletedMeta" class="hidden text-emerald-600 font-medium"></span>
+                </div>
+
+                <hr class="border-slate-100 mb-5">
+
+                <textarea 
+                    id="notionNotes" 
+                    class="notion-textarea w-full text-sm text-slate-700 placeholder:text-slate-400 border-none outline-none bg-transparent leading-relaxed"
+                    placeholder="Write notes, links, or details..."
+                ></textarea>
+            </div>
+            
+            <!-- Modal Footer -->
+            <div class="px-5 py-3.5 border-t border-slate-100 bg-slate-50/70 flex justify-between items-center shrink-0 pb-safe">
+                <span class="text-[11px] text-slate-400 flex items-center gap-1.5">
+                    <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span> Saved permanently on device
+                </span>
+                <button onclick="deleteTaskFromModal()" class="text-xs font-medium text-rose-600 hover:text-rose-700 py-1.5 px-2.5 rounded-lg transition flex items-center gap-1.5">
+                    <i class="fa-regular fa-trash-can"></i> Delete
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- =========================================================================
+         KANBAN ADD / EDIT CARD MODAL
+         ========================================================================= -->
+    <div id="kanbanModal" class="hidden fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs items-center justify-center p-4" onclick="handleKanbanBackdropClick(event)">
+        <div class="bg-white rounded-2xl shadow-xl w-full max-w-md overflow-hidden border border-slate-200" onclick="event.stopPropagation()">
+            <div class="px-6 py-4 bg-slate-50 border-b border-slate-100 flex justify-between items-center">
+                <h3 class="font-bold text-slate-800 text-sm" id="kbModalTitle">Add Project Card</h3>
+                <button onclick="closeKanbanModal()" class="text-slate-400 hover:text-slate-700 w-8 h-8 flex items-center justify-center rounded-lg">
+                    <i class="fa-solid fa-xmark text-base"></i>
+                </button>
+            </div>
+            <div class="p-6 space-y-4">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-500 mb-1 uppercase tracking-wider">Project Name</label>
+                    <input type="text" id="kbInputTitle" class="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:border-slate-900" placeholder="e.g. Website Redesign">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-500 mb-1 uppercase tracking-wider">Description</label>
+                    <textarea id="kbInputDesc" rows="3" class="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:border-slate-900 resize-none" placeholder="Short details..."></textarea>
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-500 mb-1 uppercase tracking-wider">Status</label>
+                    <select id="kbInputStatus" class="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:border-slate-900 bg-white">
+                        <option value="todo">To Do</option>
+                        <option value="in-progress">In Progress</option>
+                        <option value="done">Completed</option>
+                    </select>
+                </div>
+            </div>
+            <div class="px-6 py-4 bg-slate-50 border-t border-slate-100 flex justify-end gap-2">
+                <button onclick="closeKanbanModal()" class="px-4 py-2 text-xs font-medium text-slate-600 hover:bg-slate-200 rounded-lg transition">Cancel</button>
+                <button onclick="saveKanbanCard()" class="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold rounded-lg shadow-2xs transition">Save Card</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Minimal Toast Container -->
+    <div id="toastContainer" class="fixed top-16 inset-x-4 z-50 flex flex-col items-center gap-2 pointer-events-none"></div>
+
+    <!-- =========================================================================
+         APPLICATION LOGIC (PWA + PERSISTENT DEVICE STORAGE + REAL DATA)
+         ========================================================================= -->
+    <script>
+        const STORAGE_KEY = 'clean_minimal_tracker_v1';
+        let deferredInstallPrompt = null;
+
+        // Request Persistent Storage so phone OS never auto-deletes local data
+        async function requestPersistentDeviceStorage() {
+            if (navigator.storage && navigator.storage.persist) {
+                try {
+                    await navigator.storage.persist();
+                } catch (e) {}
+            }
+        }
+
+        // Dynamic PWA Web App Manifest (Allows "Install App" on Android & iOS)
+        function setupDynamicPwaManifest() {
+            const iconSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" rx="112" fill="#0f172a"/><circle cx="256" cy="256" r="136" fill="#10b981"/><path d="M196 258l42 42 84-88" fill="none" stroke="#ffffff" stroke-width="34" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+            const iconUrl = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(iconSvg);
+
+            const manifest = {
+                name: 'Tasks & Business Tracker',
+                short_name: 'Tasks',
+                start_url: window.location.href,
+                display: 'standalone',
+                background_color: '#f8fafc',
+                theme_color: '#ffffff',
+                icons: [
+                    { src: iconUrl, sizes: '192x192', type: 'image/svg+xml', purpose: 'any maskable' },
+                    { src: iconUrl, sizes: '512x512', type: 'image/svg+xml', purpose: 'any maskable' }
+                ]
+            };
+
+            const manifestBlob = new Blob([JSON.stringify(manifest)], { type: 'application/manifest+json' });
+            const manifestLink = document.createElement('link');
+            manifestLink.rel = 'manifest';
+            manifestLink.href = URL.createObjectURL(manifestBlob);
+            document.head.appendChild(manifestLink);
+
+            const appleIcon = document.createElement('link');
+            appleIcon.rel = 'apple-touch-icon';
+            appleIcon.href = iconUrl;
+            document.head.appendChild(appleIcon);
+        }
+
+        window.addEventListener('beforeinstallprompt', (e) => {
+            e.preventDefault();
+            deferredInstallPrompt = e;
+            const installBtn = document.getElementById('installAppBtn');
+            if (installBtn) {
+                installBtn.classList.remove('hidden');
+                installBtn.classList.add('inline-flex');
+            }
+        });
+
+        async function triggerPwaInstall() {
+            if (!deferredInstallPrompt) return;
+            deferredInstallPrompt.prompt();
+            const { outcome } = await deferredInstallPrompt.userChoice;
+            if (outcome === 'accepted') {
+                document.getElementById('installAppBtn').classList.add('hidden');
+                showToast('App installed on phone');
+            }
+            deferredInstallPrompt = null;
+        }
+
+        let appData = loadInitialData();
+        let currentTab = 'tasks';
+        let currentActiveTask = null;
+        let currentEditKanban = null;
+        let isCompletedCollapsed = false;
+
+        function loadInitialData() {
+            try {
+                const raw = localStorage.getItem(STORAGE_KEY);
+                if (!raw) return { tasks: [], kanban: [] };
+                const parsed = JSON.parse(raw);
+                return {
+                    tasks: Array.isArray(parsed.tasks) ? parsed.tasks : [],
+                    kanban: Array.isArray(parsed.kanban) ? parsed.kanban : []
+                };
+            } catch (err) {
+                return { tasks: [], kanban: [] };
+            }
+        }
+
+        function saveData(notify = false, msg = 'Saved') {
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(appData));
+                if (notify) showToast(msg);
+            } catch (err) {
+                showToast('Storage full or blocked', 'error');
+            }
+        }
+
+        /* ==================== NAVIGATION ==================== */
+        function switchTab(tabName) {
+            currentTab = tabName;
+
+            const titles = {
+                tasks: 'Tasks',
+                kanban: 'Projects',
+                analytics: 'Analytics'
+            };
+            document.getElementById('headerTitle').textContent = titles[tabName] || 'Tasks';
+
+            document.querySelectorAll('.tab-btn').forEach(btn => {
+                btn.className = 'tab-btn flex flex-col items-center justify-center gap-1 text-slate-400 hover:text-slate-700 transition';
+                const label = btn.querySelector('span');
+                if (label) label.className = 'text-[11px] font-medium';
+            });
+
+            const activeBtn = document.getElementById(`tab-btn-${tabName}`);
+            if (activeBtn) {
+                activeBtn.className = 'tab-btn flex flex-col items-center justify-center gap-1 text-slate-900 transition';
+                const label = activeBtn.querySelector('span');
+                if (label) label.className = 'text-[11px] font-semibold';
+            }
+
+            ['tasks', 'kanban', 'analytics'].forEach(t => {
+                document.getElementById(`tab-content-${t}`).classList.add('hidden');
+            });
+            document.getElementById(`tab-content-${tabName}`).classList.remove('hidden');
+
+            if (tabName === 'tasks') renderTasks();
+            if (tabName === 'kanban') renderKanban();
+            if (tabName === 'analytics') renderAnalytics();
+        }
+
+        /* ==================== TAB 1: TASKS ==================== */
+        function renderTasks() {
+            const activeContainer = document.getElementById('activeTasksList');
+            const completedContainer = document.getElementById('completedTasksList');
+            const activeCountEl = document.getElementById('activeCount');
+            const completedCountEl = document.getElementById('completedCount');
+            const clearBtn = document.getElementById('clearCompletedBtn');
+
+            const activeTasks = appData.tasks.filter(t => !t.completed);
+            const completedTasks = appData.tasks.filter(t => t.completed);
+
+            activeCountEl.textContent = activeTasks.length;
+            completedCountEl.textContent = completedTasks.length;
+
+            if (completedTasks.length > 0) {
+                clearBtn.classList.remove('hidden');
+            } else {
+                clearBtn.classList.add('hidden');
+            }
+
+            if (activeTasks.length === 0) {
+                activeContainer.innerHTML = `
+                    <div class="py-10 px-4 text-center bg-white rounded-2xl border border-slate-200/80">
+                        <p class="text-sm font-medium text-slate-500">No active tasks</p>
+                        <p class="text-xs text-slate-400 mt-1">Type above to add your first task</p>
+                    </div>
+                `;
+            } else {
+                activeContainer.innerHTML = activeTasks.map(t => createTaskHTML(t)).join('');
+            }
+
+            if (completedTasks.length === 0) {
+                completedContainer.innerHTML = `
+                    <div class="py-4 text-center text-xs text-slate-400">No completed tasks yet</div>
+                `;
+            } else {
+                completedContainer.innerHTML = completedTasks.map(t => createTaskHTML(t)).join('');
+            }
+        }
+
+        function createTaskHTML(task) {
+            return `
+                <div class="group flex items-center gap-3.5 p-3.5 bg-white border border-slate-200/80 rounded-2xl hover:border-slate-300 transition ${task.completed ? 'task-completed bg-slate-50/60' : ''}">
+                    <input 
+                        type="checkbox" 
+                        class="task-checkbox" 
+                        ${task.completed ? 'checked' : ''} 
+                        onchange="toggleTaskStatus('${task.id}')"
+                        aria-label="Toggle task completion"
+                    >
+                    <div class="flex-1 min-w-0 cursor-pointer py-0.5" onclick="openNotionModal('${task.id}')">
+                        <div class="task-text text-[15px] font-medium ${task.completed ? 'text-slate-400' : 'text-slate-800'} break-words">${escapeHtml(task.text)}</div>
+                        ${task.notes ? `<div class="text-xs text-slate-400 mt-0.5 truncate">${escapeHtml(task.notes)}</div>` : ''}
+                    </div>
+                    <button 
+                        onclick="deleteTaskDirectly('${task.id}')" 
+                        class="w-9 h-9 rounded-xl text-slate-300 hover:text-rose-600 hover:bg-rose-50 flex items-center justify-center transition shrink-0"
+                        title="Delete task"
+                        aria-label="Delete task">
+                        <i class="fa-solid fa-xmark text-xs"></i>
+                    </button>
+                </div>
+            `;
+        }
+
+        function handleNewTaskKeyPress(e) {
+            if (e.key === 'Enter') {
+                addNewTaskFromButton();
+            }
+        }
+
+        function addNewTaskFromButton() {
+            const input = document.getElementById('newTaskInput');
+            const text = input.value.trim();
+            if (!text) return;
+
+            const now = new Date();
+            appData.tasks.unshift({
+                id: 't_' + Date.now(),
+                text: text,
+                notes: '',
+                completed: false,
+                createdAt: now.toISOString(),
+                completedAt: null,
+                date: now.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
+            });
+            input.value = '';
+            saveData(false);
+            renderTasks();
+        }
+
+        function toggleTaskStatus(id) {
+            const task = appData.tasks.find(t => t.id === id);
+            if (!task) return;
+
+            task.completed = !task.completed;
+            task.completedAt = task.completed ? new Date().toISOString() : null;
+            saveData(false);
+            setTimeout(renderTasks, 180);
+        }
+
+        function toggleCompletedSection() {
+            const container = document.getElementById('completedTasksList');
+            const icon = document.getElementById('completedChevron');
+            isCompletedCollapsed = !isCompletedCollapsed;
+            container.style.display = isCompletedCollapsed ? 'none' : 'block';
+            icon.style.transform = isCompletedCollapsed ? 'rotate(-90deg)' : 'rotate(0deg)';
+        }
+
+        function clearCompletedTasks(e) {
+            e.stopPropagation();
+            appData.tasks = appData.tasks.filter(t => !t.completed);
+            saveData(true, 'Cleared completed tasks');
+            renderTasks();
+        }
+
+        function deleteTaskDirectly(id) {
+            appData.tasks = appData.tasks.filter(t => t.id !== id);
+            saveData(false);
+            renderTasks();
+        }
+
+        /* ----- NOTION DETAIL SHEET LOGIC ----- */
+        function openNotionModal(id) {
+            currentActiveTask = appData.tasks.find(t => t.id === id);
+            if (!currentActiveTask) return;
+
+            document.getElementById('notionTaskCheck').checked = currentActiveTask.completed;
+            updateNotionModalMeta();
+
+            document.getElementById('notionTitle').value = currentActiveTask.text || '';
+            document.getElementById('notionNotes').value = currentActiveTask.notes || '';
+            document.getElementById('notionDate').textContent = currentActiveTask.date || 'Today';
+
+            const modal = document.getElementById('notionModal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function updateNotionModalMeta() {
+            if (!currentActiveTask) return;
+            const label = document.getElementById('notionCheckLabel');
+            const meta = document.getElementById('notionCompletedMeta');
+
+            if (currentActiveTask.completed) {
+                label.textContent = 'Completed';
+                label.className = 'text-xs font-semibold text-emerald-600';
+                if (currentActiveTask.completedAt) {
+                    const d = new Date(currentActiveTask.completedAt);
+                    meta.textContent = '• Done ' + d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+                    meta.classList.remove('hidden');
+                }
+            } else {
+                label.textContent = 'Mark completed';
+                label.className = 'text-xs font-medium text-slate-600';
+                meta.classList.add('hidden');
+            }
+        }
+
+        function toggleTaskFromModal() {
+            if (!currentActiveTask) return;
+            currentActiveTask.completed = document.getElementById('notionTaskCheck').checked;
+            currentActiveTask.completedAt = currentActiveTask.completed ? new Date().toISOString() : null;
+            updateNotionModalMeta();
+            saveData(false);
+        }
+
+        function handleNotionBackdropClick(e) {
+            if (e.target.id === 'notionModal') {
+                saveAndCloseNotion();
+            }
+        }
+
+        function saveAndCloseNotion() {
+            if (currentActiveTask) {
+                const titleVal = document.getElementById('notionTitle').value.trim();
+                currentActiveTask.text = titleVal || 'Untitled task';
+                currentActiveTask.notes = document.getElementById('notionNotes').value;
+                saveData(true, 'Saved');
+            }
+            const modal = document.getElementById('notionModal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+            currentActiveTask = null;
+            renderTasks();
+        }
+
+        function deleteTaskFromModal() {
+            if (!currentActiveTask) return;
+            appData.tasks = appData.tasks.filter(t => t.id !== currentActiveTask.id);
+            saveData(true, 'Deleted');
+            const modal = document.getElementById('notionModal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+            currentActiveTask = null;
+            renderTasks();
+        }
+
+        /* ==================== TAB 2: KANBAN BOARD ==================== */
+        function renderKanban() {
+            const statusMap = {
+                'todo': 'todo',
+                'in-progress': 'progress',
+                'done': 'done'
+            };
+
+            ['todo', 'in-progress', 'done'].forEach(status => {
+                const colSuffix = statusMap[status];
+                const col = document.getElementById(`kanban-col-${colSuffix}`);
+                const count = document.getElementById(`kb-count-${colSuffix}`);
+                
+                const items = appData.kanban.filter(k => k.status === status);
+                if (count) count.textContent = items.length;
+                
+                if (col) {
+                    if (items.length === 0) {
+                        col.innerHTML = `<div class="py-6 text-center text-xs text-slate-400">No projects</div>`;
+                        return;
+                    }
+
+                    col.innerHTML = items.map(item => `
+                        <div class="bg-white p-3.5 rounded-xl shadow-2xs border border-slate-200/90 group relative">
+                            <div class="flex justify-between items-start mb-1.5">
+                                <h4 class="font-bold text-slate-800 text-sm leading-tight pr-7 flex items-center gap-1.5">
+                                    ${status === 'done' ? '<span class="w-4 h-4 rounded-full bg-emerald-500 text-white inline-flex items-center justify-center text-[9px] shrink-0"><i class="fa-solid fa-check"></i></span>' : ''}
+                                    <span>${escapeHtml(item.title)}</span>
+                                </h4>
+                                <button onclick="editKanbanCard('${item.id}')" class="absolute top-3 right-3 w-6 h-6 rounded text-slate-400 hover:text-slate-900 hover:bg-slate-100 flex items-center justify-center transition" title="Edit Card">
+                                    <i class="fa-solid fa-pen text-[10px]"></i>
+                                </button>
+                            </div>
+                            ${item.desc ? `<p class="text-xs text-slate-500 line-clamp-2 mb-3">${escapeHtml(item.desc)}</p>` : '<div class="mb-2"></div>'}
+                            
+                            <!-- Left/Right Move & Delete Controls -->
+                            <div class="flex items-center justify-between border-t border-slate-100 pt-2">
+                                <button onclick="moveKanbanCard('${item.id}', -1)" class="w-7 h-7 rounded-lg bg-slate-50 hover:bg-slate-200 text-slate-600 flex items-center justify-center transition ${status === 'todo' ? 'invisible' : ''}" title="Move Left">
+                                    <i class="fa-solid fa-chevron-left text-[10px]"></i>
+                                </button>
+                                <button onclick="deleteKanbanCard('${item.id}')" class="text-[11px] font-medium text-slate-400 hover:text-rose-600 px-2 py-1 transition">Delete</button>
+                                <button onclick="moveKanbanCard('${item.id}', 1)" class="w-7 h-7 rounded-lg bg-slate-50 hover:bg-slate-200 text-slate-600 flex items-center justify-center transition ${status === 'done' ? 'invisible' : ''}" title="Move Right">
+                                    <i class="fa-solid fa-chevron-right text-[10px]"></i>
+                                </button>
+                            </div>
+                        </div>
+                    `).join('');
+                }
+            });
+        }
+
+        const KANBAN_STATES = ['todo', 'in-progress', 'done'];
+
+        function moveKanbanCard(id, dir) {
+            const card = appData.kanban.find(k => k.id === id);
+            if (!card) return;
+            const currentIndex = KANBAN_STATES.indexOf(card.status);
+            const newIndex = currentIndex + dir;
+            if (newIndex >= 0 && newIndex < KANBAN_STATES.length) {
+                card.status = KANBAN_STATES[newIndex];
+                card.completedAt = card.status === 'done' ? new Date().toISOString() : null;
+                saveData(false);
+                renderKanban();
+            }
+        }
+
+        function deleteKanbanCard(id) {
+            appData.kanban = appData.kanban.filter(k => k.id !== id);
+            saveData(true, 'Project card deleted');
+            renderKanban();
+        }
+
+        function openKanbanAddModal() {
+            currentEditKanban = null;
+            document.getElementById('kbModalTitle').textContent = 'Add Project Card';
+            document.getElementById('kbInputTitle').value = '';
+            document.getElementById('kbInputDesc').value = '';
+            document.getElementById('kbInputStatus').value = 'todo';
+            const modal = document.getElementById('kanbanModal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function editKanbanCard(id) {
+            currentEditKanban = appData.kanban.find(k => k.id === id);
+            if (!currentEditKanban) return;
+            document.getElementById('kbModalTitle').textContent = 'Edit Project Card';
+            document.getElementById('kbInputTitle').value = currentEditKanban.title;
+            document.getElementById('kbInputDesc').value = currentEditKanban.desc || '';
+            document.getElementById('kbInputStatus').value = currentEditKanban.status;
+            const modal = document.getElementById('kanbanModal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function handleKanbanBackdropClick(e) {
+            if (e.target.id === 'kanbanModal') {
+                closeKanbanModal();
+            }
+        }
+
+        function closeKanbanModal() {
+            const modal = document.getElementById('kanbanModal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        function saveKanbanCard() {
+            const title = document.getElementById('kbInputTitle').value.trim();
+            const desc = document.getElementById('kbInputDesc').value.trim();
+            const status = document.getElementById('kbInputStatus').value;
+
+            if (!title) {
+                showToast('Please enter a title', 'error');
+                return;
+            }
+
+            const nowIso = new Date().toISOString();
+
+            if (currentEditKanban) {
+                const wasDone = currentEditKanban.status === 'done';
+                currentEditKanban.title = title;
+                currentEditKanban.desc = desc;
+                currentEditKanban.status = status;
+                if (status === 'done' && !wasDone) {
+                    currentEditKanban.completedAt = nowIso;
+                } else if (status !== 'done') {
+                    currentEditKanban.completedAt = null;
+                }
+            } else {
+                appData.kanban.push({
+                    id: 'k_' + Date.now(),
+                    title,
+                    desc,
+                    status,
+                    createdAt: nowIso,
+                    completedAt: status === 'done' ? nowIso : null
+                });
+            }
+
+            saveData(true, 'Card saved');
+            closeKanbanModal();
+            renderKanban();
+        }
+
+        /* ==================== TAB 3: 100% REAL ANALYTICS ==================== */
+        function getAllCompletedTimestamps() {
+            const dates = [];
+            appData.tasks.forEach(t => {
+                if (t.completed && t.completedAt) dates.push(new Date(t.completedAt));
+            });
+            appData.kanban.forEach(k => {
+                if (k.status === 'done' && k.completedAt) dates.push(new Date(k.completedAt));
+            });
+            return dates.filter(d => !isNaN(d.getTime()));
+        }
+
+        function isSameCalendarDay(d1, d2) {
+            return d1.getFullYear() === d2.getFullYear() &&
+                   d1.getMonth() === d2.getMonth() &&
+                   d1.getDate() === d2.getDate();
+        }
+
+        function renderAnalytics() {
+            const doneCount = appData.tasks.filter(t => t.completed).length + appData.kanban.filter(k => k.status === 'done').length;
+            const progCount = appData.kanban.filter(k => k.status === 'in-progress').length;
+            const todoCount = appData.tasks.filter(t => !t.completed).length + appData.kanban.filter(k => k.status === 'todo').length;
+            const totalCount = doneCount + progCount + todoCount;
+            const completionRate = totalCount > 0 ? Math.round((doneCount / totalCount) * 100) : 0;
+
+            document.getElementById('metric-total').textContent = totalCount;
+            document.getElementById('metric-done').textContent = doneCount;
+            document.getElementById('metric-rate').textContent = completionRate + '%';
+
+            renderRealWeeklyChart();
+            renderRealMonthlyChart();
+            renderRealDonut(doneCount, progCount, todoCount, totalCount, completionRate);
+        }
+
+        function renderRealWeeklyChart() {
+            const container = document.getElementById('weeklyChartContainer');
+            const completedDates = getAllCompletedTimestamps();
+            const today = new Date();
+            const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+            const daysData = [];
+            for (let offset = 6; offset >= 0; offset--) {
+                const d = new Date(today);
+                d.setDate(today.getDate() - offset);
+                const count = completedDates.filter(cd => isSameCalendarDay(cd, d)).length;
+                daysData.push({
+                    label: dayNames[d.getDay()][0],
+                    count: count,
+                    isToday: offset === 0
+                });
+            }
+
+            const totalLast7 = daysData.reduce((sum, item) => sum + item.count, 0);
+            document.getElementById('weeklyTotalBadge').textContent = `${totalLast7} completed`;
+
+            const maxCount = Math.max(...daysData.map(d => d.count), 1);
+
+            container.innerHTML = daysData.map(day => {
+                const heightPct = day.count === 0 ? 4 : Math.max(14, Math.round((day.count / maxCount) * 100));
+                const barColor = day.count === 0
+                    ? 'bg-slate-100'
+                    : (day.isToday ? 'bg-emerald-500' : 'bg-slate-800');
+
+                return `
+                    <div class="flex flex-col items-center gap-1.5 h-full flex-1">
+                        <span class="text-[10px] font-semibold ${day.count > 0 ? 'text-slate-700' : 'text-slate-300'}">${day.count}</span>
+                        <div class="w-full max-w-[26px] bg-slate-50 rounded-lg flex items-end flex-1 overflow-hidden">
+                            <div class="w-full rounded-lg chart-bar-fill ${barColor}" style="height: ${heightPct}%"></div>
+                        </div>
+                        <span class="text-[11px] font-semibold ${day.isToday ? 'text-slate-900' : 'text-slate-400'}">${day.label}</span>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function renderRealMonthlyChart() {
+            const svg = document.getElementById('monthlyChartSvg');
+            const labelsEl = document.getElementById('monthlyChartLabels');
+            svg.setAttribute('viewBox', '0 0 100 100');
+
+            const completedDates = getAllCompletedTimestamps();
+            const now = new Date();
+            const curYear = now.getFullYear();
+            const curMonth = now.getMonth();
+
+            const prevDate = new Date(curYear, curMonth - 1, 1);
+            const prevYear = prevDate.getFullYear();
+            const prevMonth = prevDate.getMonth();
+
+            const thisMonthWeeks = [0, 0, 0, 0];
+            const lastMonthWeeks = [0, 0, 0, 0];
+
+            completedDates.forEach(d => {
+                const weekIdx = Math.min(3, Math.floor((d.getDate() - 1) / 7));
+                if (d.getFullYear() === curYear && d.getMonth() === curMonth) {
+                    thisMonthWeeks[weekIdx]++;
+                } else if (d.getFullYear() === prevYear && d.getMonth() === prevMonth) {
+                    lastMonthWeeks[weekIdx]++;
+                }
+            });
+
+            labelsEl.innerHTML = thisMonthWeeks.map((val, idx) => `<span>W${idx + 1} (${val})</span>`).join('');
+
+            const maxVal = Math.max(...thisMonthWeeks, ...lastMonthWeeks, 1);
+            const xCoords = [0, 33.3, 66.6, 100];
+
+            const toY = (val) => {
+                if (val === 0) return 96;
+                return Math.max(10, 96 - ((val / maxVal) * 82));
+            };
+
+            const curPoints = thisMonthWeeks.map((v, i) => `${xCoords[i]},${toY(v)}`);
+            const prevPoints = lastMonthWeeks.map((v, i) => `${xCoords[i]},${toY(v)}`);
+
+            const pathPrev = `M ${prevPoints.join(' L ')}`;
+            const pathCur = `M ${curPoints.join(' L ')}`;
+            const areaCur = `${pathCur} L 100,100 L 0,100 Z`;
+
+            svg.innerHTML = `
+                <path d="${areaCur}" fill="rgba(15, 23, 42, 0.05)" />
+                <path d="${pathPrev}" fill="none" stroke="#cbd5e1" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+                <path d="${pathCur}" fill="none" stroke="#0f172a" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" />
+                ${thisMonthWeeks.map((v, i) => `<circle cx="${xCoords[i]}" cy="${toY(v)}" r="2.8" fill="${v > 0 ? '#10b981' : '#0f172a'}" />`).join('')}
+            `;
+        }
+
+        function renderRealDonut(done, prog, todo, total, pctDone) {
+            document.getElementById('yearlySubtitle').textContent = `Real breakdown for ${new Date().getFullYear()}`;
+            document.getElementById('stat-done').textContent = done;
+            document.getElementById('stat-prog').textContent = prog;
+            document.getElementById('stat-todo').textContent = todo;
+            document.getElementById('donut-percent').textContent = pctDone + '%';
+
+            let exactDone = 0;
+            let exactProg = 0;
+            if (total > 0) {
+                exactDone = (done / total) * 100;
+                exactProg = (prog / total) * 100;
+            }
+
+            const circleDone = document.getElementById('donut-done');
+            const circleProg = document.getElementById('donut-prog');
+
+            circleDone.setAttribute('stroke-dasharray', `${exactDone} ${100 - exactDone}`);
+            circleDone.setAttribute('stroke-dashoffset', '0');
+
+            circleProg.setAttribute('stroke-dasharray', `${exactProg} ${100 - exactProg}`);
+            circleProg.setAttribute('stroke-dashoffset', `-${exactDone}`);
+        }
+
+        /* ==================== BACKUP EXPORT & IMPORT ==================== */
+        function exportData() {
+            const payload = JSON.stringify(appData, null, 2);
+            const blob = new Blob([payload], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `tasks_backup_${new Date().toISOString().slice(0, 10)}.json`;
+            a.click();
+            URL.revokeObjectURL(url);
+            showToast('Backup saved to Downloads');
+        }
+
+        function importData(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                try {
+                    const imported = JSON.parse(e.target.result);
+                    if (imported && Array.isArray(imported.tasks) && Array.isArray(imported.kanban)) {
+                        appData = {
+                            tasks: imported.tasks,
+                            kanban: imported.kanban
+                        };
+                        saveData(true, 'Backup restored');
+                        switchTab(currentTab);
+                    } else {
+                        showToast('Invalid backup file', 'error');
+                    }
+                } catch (err) {
+                    showToast('Could not read JSON file', 'error');
+                }
+                event.target.value = '';
+            };
+            reader.readAsText(file);
+        }
+
+        /* ==================== HELPERS ==================== */
+        function showToast(msg, type = 'success') {
+            const container = document.getElementById('toastContainer');
+            const toast = document.createElement('div');
+            const bg = type === 'error' ? 'bg-rose-600' : 'bg-slate-900';
+            toast.className = `px-4 py-2.5 rounded-full shadow-lg text-white text-xs font-medium ${bg} flex items-center gap-2 transition-opacity duration-200`;
+            toast.innerHTML = `<i class="fa-solid ${type === 'error' ? 'fa-circle-exclamation' : 'fa-check text-emerald-400'}"></i><span>${escapeHtml(msg)}</span>`;
+            container.appendChild(toast);
+            setTimeout(() => {
+                toast.style.opacity = '0';
+                setTimeout(() => toast.remove(), 220);
+            }, 2200);
+        }
+
+        function escapeHtml(str) {
+            if (typeof str !== 'string') return '';
+            return str
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;');
+        }
+
+        window.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') {
+                const notionModal = document.getElementById('notionModal');
+                if (notionModal && !notionModal.classList.contains('hidden')) {
+                    saveAndCloseNotion();
+                }
+                const kanbanModal = document.getElementById('kanbanModal');
+                if (kanbanModal && !kanbanModal.classList.contains('hidden')) {
+                    closeKanbanModal();
+                }
+            }
+        });
+
+        window.onload = function() {
+            setupDynamicPwaManifest();
+            requestPersistentDeviceStorage();
+            document.getElementById('headerDate').textContent = new Date().toLocaleDateString('en-US', {
+                weekday: 'short',
+                month: 'short',
+                day: 'numeric'
+            });
+            switchTab('tasks');
+        };
+    </script>
+</body>
+</html>
